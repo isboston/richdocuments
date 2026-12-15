@@ -37,6 +37,8 @@ jobs:
       - name: Verify real audit log
         working-directory: nextcloud
         run: |
+          set -x
+          php occ config:system:set logfile_audit --value=/tmp/office-audit.log
           export OC_PASS=office-test-6517
           php occ user:add --password-from-env --group=admin auditor
           cat > verify.php <<'PHP'
@@ -55,7 +57,7 @@ jobs:
           } catch (Throwable $e) { echo $e; exit(1); }
           PHP
           php verify.php || { tail -c 1800 data/nextcloud.log; exit 1; }
-          log=$(php occ config:system:get datadirectory)/audit.log
+          log=/tmp/office-audit.log
           tail -c 1500 "$log"
           grep 'Collabora watermark settings' "$log" > /tmp/changes
           cat /tmp/changes
