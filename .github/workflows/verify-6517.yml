@@ -37,16 +37,28 @@ jobs:
       - name: Verify real audit log
         working-directory: nextcloud
         run: |
-          php <<'PHP'
-          <?php
-          require 'lib/base.php';
-          $controller = \OCP\Server::get(\OCA\Richdocuments\Controller\SettingsController::class);
-          $settings = ['watermark' => ['text' => 'sample', 'enabled' => true, 'allGroupsList' => ['sales','legal'], 'shareAll' => false]];
-          $controller->updateWatermarkSettings($settings);
-          $settings['watermark']['shareAll'] = true;
-          $controller->updateWatermarkSettings($settings);
-          $controller->updateWatermarkSettings($settings);
-          PHP
+          export OC_PASS=office-test-6517
+          php occ user:add --password-from-env --group=admin auditor
+          php occ config:system:set trusted_domains 1 --value=127.0.0.1
+          php -S 127.0.0.1:8080 > /tmp/http.log 2>&1 &
+          sleep 2
+          python3 - <<'PY'
+          import requests, re, html, os
+          base = 'http://127.0.0.1:8080/index.php'
+          client = requests.Session()
+          def token(response):
+              response.raise_for_status()
+              return html.unescape(re.search(r'data-requesttoken="([^"]+)"', response.text).group(1))
+          login = client.get(base+'/login')
+          result = client.post(base+'/login', data={'user':'auditor','password':os.environ['OC_PASS'],'requesttoken':token(login)})
+          settings = {'settings':{'watermark':{'text':'sample','enabled':True,'allGroupsList':['sales','legal'],'shareAll':False}}}
+          headers = {'requesttoken':token(result),'Accept':'application/json'}
+          for value in [False,True,True]:
+              settings['settings']['watermark']['shareAll'] = value
+              r = client.post(base+'/apps/richdocuments/settings/watermark',json=settings,headers=headers)
+              print(r.status_code,r.text[:200])
+              assert r.json()['status']=='success'
+          PY
           log=$(php occ config:system:get datadirectory)/audit.log
           grep 'Collabora watermark settings' "$log" > /tmp/changes
           cat /tmp/changes
