@@ -37,7 +37,7 @@ jobs:
       - name: Verify real audit log
         working-directory: nextcloud
         run: |
-          set -x
+          php occ config:system:set loglevel --type integer --value 0
           php occ config:system:set logfile_audit --value=/tmp/office-audit.log
           export OC_PASS=office-test-6517
           php occ user:add --password-from-env --group=admin auditor
@@ -49,6 +49,7 @@ jobs:
               \OCP\Server::get(\OCP\App\IAppManager::class)->loadApps();
               $session = \OCP\Server::get(\OCP\IUserSession::class);
               $session->setUser(\OCP\Server::get(\OCP\IUserManager::class)->get('auditor'));
+              \OCP\Server::get(\OCP\EventDispatcher\IEventDispatcher::class)->addListener(\OCP\Log\Audit\CriticalActionPerformedEvent::class, static function ($event) { echo $event->getOperation(), PHP_EOL; });
               $controller = \OCP\Server::get(\OCA\Richdocuments\Controller\SettingsController::class);
               foreach ([false,true,true] as $shareAll) {
                   $response = $controller->updateWatermarkSettings(['watermark' => ['text'=>'sample','enabled'=>true,'allGroupsList'=>['sales','legal'],'shareAll'=>$shareAll]]);
